@@ -84,7 +84,10 @@ Primer runs this connector from its own image, not the public registry. This bra
 
 Stream and field selection for Primer's connections lives in the platform repo
 (`services/ad-adapter/ad-campaigns-stats/airbyteHelpers.ts`); a stream defined here but not selected there is
-never synced. Tests: `unit_tests/test_primer_streams.py` (run with the rest of `unit_tests/`).
+never synced. Tests: `unit_tests/test_primer_streams.py` (run with the rest of `unit_tests/`). After changing a
+stream or schema here, regenerate the platform's schema snapshot
+(`common/etl/airbyte/connectors/source-linkedin-ads/snapshot_stream_schemas.py`, from this image's `discover`
+output) so ad-adapter's CI check of selected fields stays true.
 
 Build and publish (no `airbyte-ci` needed; the base image tag comes from `metadata.yaml`):
 
