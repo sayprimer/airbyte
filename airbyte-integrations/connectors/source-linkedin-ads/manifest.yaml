@@ -1610,6 +1610,8 @@ definitions:
               partition_field: account_id
               stream:
                 $ref: "#/definitions/streams/accounts"
+      # Inherits step P30D. LinkedIn only returns approximateMemberReach when the requested dateRange is at most
+      # 91 days (verified 2026-09-14: 91 days -> present, 92 -> key absent); a wider step silently nulls reach.
       incremental_sync:
         $ref: "#/definitions/streams/ad_campaign_analytics/incremental_sync"
         start_datetime:
@@ -1928,7 +1930,7 @@ spec:
         title: Analytics Pivot Start Date
         pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
         pattern_descriptor: YYYY-MM-DD
-        description: "Optional UTC date in the format YYYY-MM-DD. Start date for the ad_member_*_analytics, ad_impression_device_analytics and ad_campaign_group_analytics streams; defaults to Start Date. LinkedIn keeps daily professional-demographic data for 6 months, so an earlier date returns empty slices for the member pivots."
+        description: "Optional UTC date in the format YYYY-MM-DD. Start date for the ad_member_*_analytics, ad_impression_device_analytics and ad_campaign_group_analytics streams; defaults to Start Date. Lets those streams backfill a shorter window than the rest of the source (each is one /adAnalytics call per campaign per 30-day slice). LinkedIn documents 2-year retention for professional-demographic data; daily member-pivot rows 8+ months back were verified available."
         examples:
           - "2026-01-01"
         format: date
