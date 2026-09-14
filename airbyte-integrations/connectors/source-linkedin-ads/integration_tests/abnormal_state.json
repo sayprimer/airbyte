@@ -117,5 +117,12 @@
       "stream_state": { "lastModified": "2050-01-01T00:00:00+0000" },
       "stream_descriptor": { "name": "conversions" }
     }
+  },
+  {
+    "type": "STREAM",
+    "stream": {
+      "stream_state": { "end_date": "2050-01-15" },
+      "stream_descriptor": { "name": "ad_campaign_group_analytics" }
+    }
   }
 ]

@@ -1,0 +1,150 @@
+#
+# Primer additions to source-linkedin-ads: tracking_parameters, ad_campaign_group_analytics and the
+# analytics_pivot_start_date config key. See README.md ("Primer additions").
+#
+
+import re
+from urllib.parse import parse_qs, unquote, urlparse
+
+from freezegun import freeze_time
+
+from .conftest import find_stream, load_json_file
+
+
+# Matched without a query string so the same mock serves the all-status and the ACTIVE-only campaign searches;
+# the tests that care about the status filter read it back from requests_mock.request_history.
+CAMPAIGNS_URL = "https://api.linkedin.com/rest/adAccounts/1/adCampaigns"
+ALL_STATUSES = "ACTIVE,PAUSED,ARCHIVED,COMPLETED,CANCELED,DRAFT,PENDING_DELETION,REMOVED"
+TRACKING_URL = re.compile(r"https://api\.linkedin\.com/rest/adTrackingParameters/.*")
+
+CONFIG = {
+    "start_date": "2021-01-01",
+    "analytics_pivot_start_date": "2021-02-01",
+    "account_ids": [1],
+    "credentials": {"auth_method": "access_token", "access_token": "access_token"},
+}
+CONFIG_WITHOUT_PIVOT_START = {k: v for k, v in CONFIG.items() if k != "analytics_pivot_start_date"}
+
+
+def _mock_parents(requests_mock):
+    requests_mock.get("https://api.linkedin.com/rest/adAccounts", json={"elements": [{"id": 1}]})
+    requests_mock.get(CAMPAIGNS_URL, json={"elements": [{"id": 1111, "lastModified": "2021-01-15"}]})
+
+
+def _read_all(stream):
+    return [record.data for partition in stream.generate_partitions() for record in partition.read()]
+
+
+def _campaign_searches(requests_mock):
+    return [
+        unquote(parse_qs(urlparse(r.url).query)["search"][0])
+        for r in requests_mock.request_history
+        if "adCampaigns" in r.url
+    ]
+
+
+def test_tracking_parameters_reads_one_record_per_campaign(requests_mock):
+    _mock_parents(requests_mock)
+    requests_mock.get(TRACKING_URL, json=load_json_file("responses/tracking_parameters/response_1.json"))
+
+    # generate_partitions() may only run once per stream instance, so slices and records come from the same pass.
+    partitions = list(find_stream("tracking_parameters", CONFIG).generate_partitions())
+    assert [p.to_slice() for p in partitions] == [{"campaign_id": 1111, "parent_slice": {"account_id": 1, "parent_slice": {}}}]
+
+    records = [record.data for partition in partitions for record in partition.read()]
+    assert len(records) == 1
+    assert records[0]["sponsoredCampaign"] == "urn:li:sponsoredCampaign:1111"
+    assert records[0]["dynamicValueParameters"] == {"utm_campaign": "CAMPAIGN_NAME", "utm_id": "CAMPAIGN_GROUP_ID"}
+    assert records[0]["customValueParameters"] == {"utm_medium": "paid", "utm_source": "linkedin"}
+
+    tracking_request = next(r for r in requests_mock.request_history if "adTrackingParameters" in r.url)
+    assert unquote(tracking_request.url).endswith("adTrackingParameters/(adEntity:(sponsoredCampaign:urn:li:sponsoredCampaign:1111))")
+
+
+def test_tracking_parameters_skips_campaigns_without_parameters(requests_mock):
+    # LinkedIn answers 404 for a campaign that has no tracking parameters; it is not an error.
+    _mock_parents(requests_mock)
+    requests_mock.get(TRACKING_URL, status_code=404, json={"message": "Not found"})
+
+    assert _read_all(find_stream("tracking_parameters", CONFIG)) == []
+
+
+@freeze_time("2021-03-01")
+def test_campaign_group_analytics_partitions_per_account_from_pivot_start_date(requests_mock):
+    _mock_parents(requests_mock)
+
+    stream = find_stream("ad_campaign_group_analytics", CONFIG)
+    assert [p.to_slice() for p in stream.generate_partitions()] == [
+        {"account_id": 1, "start_time": "2021-02-01", "end_time": "2021-03-01", "parent_slice": {}},
+    ]
+
+
+@freeze_time("2021-03-01")
+def test_campaign_group_analytics_reads_group_grain_rows(requests_mock):
+    _mock_parents(requests_mock)
+    requests_mock.get(
+        "https://api.linkedin.com/rest/adAnalytics",
+        json=load_json_file("responses/ad_campaign_group_analytics/response_1.json"),
+    )
+
+    records = _read_all(find_stream("ad_campaign_group_analytics", CONFIG))
+
+    assert [(r["string_of_pivot_values"], r["end_date"]) for r in records] == [
+        ("urn:li:sponsoredCampaignGroup:806349894", "2021-02-01"),
+        ("urn:li:sponsoredCampaignGroup:806349894", "2021-02-02"),
+    ]
+    assert records[0]["sponsoredCampaignGroup"] == "806349894"
+    assert records[0]["pivot"] == "CAMPAIGN_GROUP"
+    assert records[0]["approximateMemberReach"] == 5467
+    assert "sponsoredCampaign" not in records[0]
+
+    analytics_request = unquote(next(r.url for r in requests_mock.request_history if "adAnalytics" in r.url))
+    assert "pivot=(value:CAMPAIGN_GROUP)" in analytics_request
+    assert "accounts=List(urn:li:sponsoredAccount:1)" in analytics_request
+    assert "campaigns=" not in analytics_request
+
+
+@freeze_time("2021-03-01")
+def test_member_pivot_streams_start_at_analytics_pivot_start_date(requests_mock):
+    _mock_parents(requests_mock)
+
+    with_key = find_stream("ad_member_company_analytics", CONFIG)
+    assert [p.to_slice()["start_time"] for p in with_key.generate_partitions()] == ["2021-02-01"]
+
+    without_key = find_stream("ad_member_company_analytics", CONFIG_WITHOUT_PIVOT_START)
+    assert [p.to_slice()["start_time"] for p in without_key.generate_partitions()] == ["2021-01-01", "2021-01-31"]
+
+
+@freeze_time("2021-03-01")
+def test_campaign_analytics_ignores_analytics_pivot_start_date(requests_mock):
+    # The stock per-campaign stream keeps reading from start_date; only the pivot streams use the new key.
+    _mock_parents(requests_mock)
+
+    stream = find_stream("ad_campaign_analytics", CONFIG)
+    assert [p.to_slice()["start_time"] for p in stream.generate_partitions()] == ["2021-01-01", "2021-01-31"]
+
+
+@freeze_time("2021-03-01")
+def test_member_pivot_streams_only_read_active_campaigns_by_default(requests_mock):
+    _mock_parents(requests_mock)
+
+    list(find_stream("ad_member_company_analytics", CONFIG).generate_partitions())
+    assert _campaign_searches(requests_mock) == ["(status:(values:List(ACTIVE)))"]
+
+
+@freeze_time("2021-03-01")
+def test_member_pivot_campaign_statuses_come_from_config(requests_mock):
+    _mock_parents(requests_mock)
+
+    config = {**CONFIG, "analytics_pivot_campaign_statuses": ["ACTIVE", "PAUSED"]}
+    list(find_stream("ad_impression_device_analytics", config).generate_partitions())
+    assert _campaign_searches(requests_mock) == ["(status:(values:List(ACTIVE,PAUSED)))"]
+
+
+@freeze_time("2021-03-01")
+def test_stock_streams_keep_reading_every_campaign_status(requests_mock):
+    _mock_parents(requests_mock)
+
+    list(find_stream("ad_campaign_analytics", CONFIG).generate_partitions())
+    list(find_stream("tracking_parameters", CONFIG).generate_partitions())
+    assert _campaign_searches(requests_mock) == [f"(status:(values:List({ALL_STATUSES})))"] * 2

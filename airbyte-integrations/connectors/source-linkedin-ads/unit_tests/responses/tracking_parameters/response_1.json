@@ -1,0 +1,13 @@
+{
+  "adEntity": {
+    "sponsoredCampaign": "urn:li:sponsoredCampaign:1111"
+  },
+  "dynamicValueParameters": {
+    "utm_campaign": "CAMPAIGN_NAME",
+    "utm_id": "CAMPAIGN_GROUP_ID"
+  },
+  "customValueParameters": {
+    "utm_medium": "paid",
+    "utm_source": "linkedin"
+  }
+}
