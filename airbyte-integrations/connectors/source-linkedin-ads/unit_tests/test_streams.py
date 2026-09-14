@@ -56,7 +56,8 @@ def test_read_records(requests_mock):
     stream = find_stream("ad_member_country_analytics", TEST_CONFIG)
     requests_mock.get("https://api.linkedin.com/rest/adAccounts", json={"elements": [{"id": 1}]})
     requests_mock.get(
-        "https://api.linkedin.com/rest/adAccounts/1/adCampaigns?q=search&search=(status:(values:List(ACTIVE,PAUSED,ARCHIVED,COMPLETED,CANCELED,DRAFT,PENDING_DELETION,REMOVED)))",
+        # Primer: the audience-pivot streams partition over active campaigns only (see test_primer_streams.py).
+        "https://api.linkedin.com/rest/adAccounts/1/adCampaigns?q=search&search=(status:(values:List(ACTIVE)))",
         json={"elements": [{"id": 1111, "lastModified": "2021-01-15"}]},
     )
     requests_mock.get(

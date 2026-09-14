@@ -242,6 +242,21 @@ definitions:
         type: InlineSchemaLoader
         schema:
           $ref: "#/schemas/campaigns"
+    # Parent for the nine audience-pivot analytics streams: only campaigns whose status is in
+    # `analytics_pivot_campaign_statuses` (default ACTIVE). Every campaign costs each pivot stream one
+    # /adAnalytics call per sync, so paused/archived/completed campaigns would otherwise dominate the
+    # connector's adAnalytics budget forever. Trade-off: a campaign that leaves the list stops accruing
+    # late-attributed conversions in the pivot streams; ad_campaign_analytics still covers every status.
+    active_campaigns:
+      $ref: "#/definitions/streams/campaigns"
+      name: active_campaigns
+      retriever:
+        $ref: "#/definitions/streams/campaigns/retriever"
+        requester:
+          $ref: "#/definitions/streams/campaigns/retriever/requester"
+          request_parameters:
+            q: search
+            search: "(status:(values:List({{ (config.get('analytics_pivot_campaign_statuses') or ['ACTIVE']) | join(',') }})))"
     campaign_groups:
       type: DeclarativeStream
       name: campaign_groups
@@ -778,7 +793,7 @@ definitions:
               parent_key: id
               partition_field: campaign_id
               stream:
-                $ref: "#/definitions/streams/campaigns"
+                $ref: "#/definitions/streams/active_campaigns"
       incremental_sync:
         type: DatetimeBasedCursor
         cursor_field: end_date
@@ -790,7 +805,7 @@ definitions:
         lookback_window: P{{ config.get('lookback_window', 0) }}D
         start_datetime:
           type: MinMaxDatetime
-          datetime: "{{ config['start_date'] }}"
+          datetime: "{{ config.get('analytics_pivot_start_date') or config['start_date'] }}"
           datetime_format: "%Y-%m-%d"
       transformations:
         - type: AddFields
@@ -857,7 +872,7 @@ definitions:
               parent_key: id
               partition_field: campaign_id
               stream:
-                $ref: "#/definitions/streams/campaigns"
+                $ref: "#/definitions/streams/active_campaigns"
       incremental_sync:
         type: DatetimeBasedCursor
         cursor_field: end_date
@@ -869,7 +884,7 @@ definitions:
         lookback_window: P{{ config.get('lookback_window', 0) }}D
         start_datetime:
           type: MinMaxDatetime
-          datetime: "{{ config['start_date'] }}"
+          datetime: "{{ config.get('analytics_pivot_start_date') or config['start_date'] }}"
           datetime_format: "%Y-%m-%d"
       transformations:
         - type: AddFields
@@ -936,7 +951,7 @@ definitions:
               parent_key: id
               partition_field: campaign_id
               stream:
-                $ref: "#/definitions/streams/campaigns"
+                $ref: "#/definitions/streams/active_campaigns"
       incremental_sync:
         type: DatetimeBasedCursor
         cursor_field: end_date
@@ -948,7 +963,7 @@ definitions:
         lookback_window: P{{ config.get('lookback_window', 0) }}D
         start_datetime:
           type: MinMaxDatetime
-          datetime: "{{ config['start_date'] }}"
+          datetime: "{{ config.get('analytics_pivot_start_date') or config['start_date'] }}"
           datetime_format: "%Y-%m-%d"
       transformations:
         - type: AddFields
@@ -1015,7 +1030,7 @@ definitions:
               parent_key: id
               partition_field: campaign_id
               stream:
-                $ref: "#/definitions/streams/campaigns"
+                $ref: "#/definitions/streams/active_campaigns"
       incremental_sync:
         type: DatetimeBasedCursor
         cursor_field: end_date
@@ -1027,7 +1042,7 @@ definitions:
         lookback_window: P{{ config.get('lookback_window', 0) }}D
         start_datetime:
           type: MinMaxDatetime
-          datetime: "{{ config['start_date'] }}"
+          datetime: "{{ config.get('analytics_pivot_start_date') or config['start_date'] }}"
           datetime_format: "%Y-%m-%d"
       transformations:
         - type: AddFields
@@ -1094,7 +1109,7 @@ definitions:
               parent_key: id
               partition_field: campaign_id
               stream:
-                $ref: "#/definitions/streams/campaigns"
+                $ref: "#/definitions/streams/active_campaigns"
       incremental_sync:
         type: DatetimeBasedCursor
         cursor_field: end_date
@@ -1106,7 +1121,7 @@ definitions:
         lookback_window: P{{ config.get('lookback_window', 0) }}D
         start_datetime:
           type: MinMaxDatetime
-          datetime: "{{ config['start_date'] }}"
+          datetime: "{{ config.get('analytics_pivot_start_date') or config['start_date'] }}"
           datetime_format: "%Y-%m-%d"
       transformations:
         - type: AddFields
@@ -1173,7 +1188,7 @@ definitions:
               parent_key: id
               partition_field: campaign_id
               stream:
-                $ref: "#/definitions/streams/campaigns"
+                $ref: "#/definitions/streams/active_campaigns"
       incremental_sync:
         type: DatetimeBasedCursor
         cursor_field: end_date
@@ -1185,7 +1200,7 @@ definitions:
         lookback_window: P{{ config.get('lookback_window', 0) }}D
         start_datetime:
           type: MinMaxDatetime
-          datetime: "{{ config['start_date'] }}"
+          datetime: "{{ config.get('analytics_pivot_start_date') or config['start_date'] }}"
           datetime_format: "%Y-%m-%d"
       transformations:
         - type: AddFields
@@ -1252,7 +1267,7 @@ definitions:
               parent_key: id
               partition_field: campaign_id
               stream:
-                $ref: "#/definitions/streams/campaigns"
+                $ref: "#/definitions/streams/active_campaigns"
       incremental_sync:
         type: DatetimeBasedCursor
         cursor_field: end_date
@@ -1264,7 +1279,7 @@ definitions:
         lookback_window: P{{ config.get('lookback_window', 0) }}D
         start_datetime:
           type: MinMaxDatetime
-          datetime: "{{ config['start_date'] }}"
+          datetime: "{{ config.get('analytics_pivot_start_date') or config['start_date'] }}"
           datetime_format: "%Y-%m-%d"
       transformations:
         - type: AddFields
@@ -1331,7 +1346,7 @@ definitions:
               parent_key: id
               partition_field: campaign_id
               stream:
-                $ref: "#/definitions/streams/campaigns"
+                $ref: "#/definitions/streams/active_campaigns"
       incremental_sync:
         type: DatetimeBasedCursor
         cursor_field: end_date
@@ -1343,7 +1358,7 @@ definitions:
         lookback_window: P{{ config.get('lookback_window', 0) }}D
         start_datetime:
           type: MinMaxDatetime
-          datetime: "{{ config['start_date'] }}"
+          datetime: "{{ config.get('analytics_pivot_start_date') or config['start_date'] }}"
           datetime_format: "%Y-%m-%d"
       transformations:
         - type: AddFields
@@ -1410,7 +1425,7 @@ definitions:
               parent_key: id
               partition_field: campaign_id
               stream:
-                $ref: "#/definitions/streams/campaigns"
+                $ref: "#/definitions/streams/active_campaigns"
       incremental_sync:
         type: DatetimeBasedCursor
         cursor_field: end_date
@@ -1422,7 +1437,7 @@ definitions:
         lookback_window: P{{ config.get('lookback_window', 0) }}D
         start_datetime:
           type: MinMaxDatetime
-          datetime: "{{ config['start_date'] }}"
+          datetime: "{{ config.get('analytics_pivot_start_date') or config['start_date'] }}"
           datetime_format: "%Y-%m-%d"
       transformations:
         - type: AddFields
@@ -1521,6 +1536,102 @@ definitions:
         type: InlineSchemaLoader
         schema:
           $ref: "#/schemas/ad_campaign_analytics"
+    # Campaign-level URL tracking parameters (effective_tracking_template / effective_url_utms).
+    # One record per campaign; LinkedIn answers 404 for campaigns with none, which is ignored.
+    tracking_parameters:
+      type: DeclarativeStream
+      name: tracking_parameters
+      primary_key:
+        - sponsoredCampaign
+      retriever:
+        type: SimpleRetriever
+        requester:
+          $ref: "#/definitions/streams/campaigns/retriever/requester"
+          path: "adTrackingParameters/(adEntity:(sponsoredCampaign:urn%3Ali%3AsponsoredCampaign%3A{{ stream_partition.get('campaign_id') }}))"
+          request_parameters: {}
+          error_handler:
+            type: DefaultErrorHandler
+            response_filters:
+              - type: HttpResponseFilter
+                http_codes: [404]
+                action: IGNORE
+        record_selector:
+          type: RecordSelector
+          extractor:
+            type: DpathExtractor
+            field_path: []
+        paginator:
+          type: NoPagination
+        partition_router:
+          type: SubstreamPartitionRouter
+          parent_stream_configs:
+            - type: ParentStreamConfig
+              parent_key: id
+              partition_field: campaign_id
+              stream:
+                $ref: "#/definitions/streams/campaigns"
+      transformations:
+        - type: AddFields
+          fields:
+            - path: [sponsoredCampaign]
+              value: "urn:li:sponsoredCampaign:{{ stream_partition.get('campaign_id') }}"
+              value_type: string
+      schema_loader:
+        type: InlineSchemaLoader
+        schema:
+          $ref: "#/schemas/tracking_parameters"
+
+    # ad_campaign_analytics queried per account at pivot=CAMPAIGN_GROUP, so approximateMemberReach is
+    # deduped at campaign-group grain (LinkedIn campaign group = Primer campaign).
+    ad_campaign_group_analytics:
+      $ref: "#/definitions/streams/ad_campaign_analytics"
+      name: ad_campaign_group_analytics
+      primary_key:
+        - string_of_pivot_values
+        - end_date
+      retriever:
+        $ref: "#/definitions/streams/ad_campaign_analytics/retriever"
+        $parameters:
+          name: ad_campaign_group_analytics
+        requester:
+          $ref: "#/definitions/streams/ad_campaign_analytics/retriever/requester"
+          request_parameters:
+            q: analytics
+            pivot: "(value:CAMPAIGN_GROUP)"
+            timeGranularity: "(value:DAILY)"
+            accounts: "List(urn%3Ali%3AsponsoredAccount%3A{{ stream_partition.get('account_id') }})"
+            dateRange: "(start:(year:{{ str_to_datetime(stream_interval.get('start_time')).year }},month:{{ str_to_datetime(stream_interval.get('start_time')).month }},day:{{ str_to_datetime(stream_interval.get('start_time')).day }}),end:(year:{{ str_to_datetime(stream_interval.get('end_time')).year }},month:{{ str_to_datetime(stream_interval.get('end_time')).month }},day:{{ str_to_datetime(stream_interval.get('end_time')).day }}))"
+            fields: "#/definitions/analytics_query_properties"
+        partition_router:
+          type: SubstreamPartitionRouter
+          parent_stream_configs:
+            - type: ParentStreamConfig
+              parent_key: id
+              partition_field: account_id
+              stream:
+                $ref: "#/definitions/streams/accounts"
+      incremental_sync:
+        $ref: "#/definitions/streams/ad_campaign_analytics/incremental_sync"
+        start_datetime:
+          type: MinMaxDatetime
+          datetime: "{{ config.get('analytics_pivot_start_date') or config['start_date'] }}"
+          datetime_format: "%Y-%m-%d"
+      transformations:
+        - type: AddFields
+          fields:
+            - path: [sponsoredCampaignGroup]
+              value: "{{ record.get('pivotValues', [''])[0].split(':')[-1] }}"
+              value_type: string
+        - type: AddFields
+          fields:
+            - path: [pivot]
+              value: "CAMPAIGN_GROUP"
+              value_type: string
+      schema_loader:
+        type: InlineSchemaLoader
+        schema:
+          $ref: "#/schemas/ad_campaign_group_analytics"
+
   base_requester:
     type: HttpRequester
     url_base: https://api.linkedin.com/rest/
@@ -1680,6 +1791,8 @@ streams:
   - $ref: "#/definitions/streams/ad_member_industry_analytics"
   - $ref: "#/definitions/streams/ad_member_region_analytics"
   - $ref: "#/definitions/streams/ad_member_company_analytics"
+  - $ref: "#/definitions/streams/tracking_parameters"
+  - $ref: "#/definitions/streams/ad_campaign_group_analytics"
 
 dynamic_streams:
   - type: DynamicDeclarativeStream
@@ -1810,6 +1923,32 @@ spec:
         examples:
           - "2021-05-17"
         format: date
+      analytics_pivot_start_date:
+        type: string
+        title: Analytics Pivot Start Date
+        pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        pattern_descriptor: YYYY-MM-DD
+        description: "Optional UTC date in the format YYYY-MM-DD. Start date for the ad_member_*_analytics, ad_impression_device_analytics and ad_campaign_group_analytics streams; defaults to Start Date. LinkedIn keeps daily professional-demographic data for 6 months, so an earlier date returns empty slices for the member pivots."
+        examples:
+          - "2026-01-01"
+        format: date
+      analytics_pivot_campaign_statuses:
+        type: array
+        title: Analytics Pivot Campaign Statuses
+        description: "Campaign statuses the ad_member_*_analytics and ad_impression_device_analytics streams report on. Defaults to ACTIVE only, so paused, completed and archived campaigns do not cost /adAnalytics calls on every sync. Add PAUSED to keep collecting late-attributed conversions for recently paused campaigns. The other streams are not affected."
+        items:
+          type: string
+          enum:
+            - ACTIVE
+            - PAUSED
+            - ARCHIVED
+            - COMPLETED
+            - CANCELED
+            - DRAFT
+            - PENDING_DELETION
+            - REMOVED
+        default:
+          - ACTIVE
       lookback_window:
         type: integer
         title: Lookback Window
@@ -8716,3 +8855,41 @@ schemas:
         type:
           - "null"
           - string
+
+  # Only the fields ad-adapter selects; the record keeps the rest (additionalProperties).
+  tracking_parameters:
+    type: [ "null", object ]
+    additionalProperties: true
+    properties:
+      sponsoredCampaign:
+        type: [ "null", string ]
+      dynamicValueParameters:
+        description: 'Click-time macros keyed by URL parameter, e.g. {"utm_campaign": "CAMPAIGN_NAME"}'
+        type: [ "null", object ]
+        additionalProperties:
+          type: string
+      customValueParameters:
+        description: 'Static URL parameters keyed by name, e.g. {"utm_medium": "paid"}'
+        type: [ "null", object ]
+        additionalProperties:
+          type: string
+
+  # Kept slim on purpose: the analytics request asks for this schema's properties, so listing only
+  # what we need keeps each /adAnalytics call to one field chunk.
+  ad_campaign_group_analytics:
+    type: [ "null", object ]
+    additionalProperties: true
+    properties:
+      sponsoredCampaignGroup: { type: [ "null", string ] }
+      pivot: { type: [ "null", string ] }
+      pivotValues:
+        type: [ "null", array ]
+        items: { type: [ "null", string ] }
+      string_of_pivot_values: { type: [ "null", string ] }
+      start_date: { type: [ "null", string ], format: date }
+      end_date: { type: [ "null", string ], format: date }
+      dateRange: { type: [ "null", object ], additionalProperties: true }
+      costInUsd: { type: [ "null", number ] }
+      impressions: { type: [ "null", number ] }
+      clicks: { type: [ "null", number ] }
+      approximateMemberReach: { type: [ "null", number ] }
