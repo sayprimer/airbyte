@@ -540,6 +540,18 @@
           }
         }
       }
+    },
+    "destination_type": {
+      "description": "The configured destination type of the ad.",
+      "type": ["null", "string"]
+    },
+    "url_tags": {
+      "description": "Ad-level URL query parameters appended to the destination URL.",
+      "type": ["null", "string"]
+    },
+    "tracking_url_template": {
+      "description": "Ad-level tracking URL template.",
+      "type": ["null", "string"]
     }
   }
 }
