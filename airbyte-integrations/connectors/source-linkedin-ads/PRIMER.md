@@ -4,7 +4,10 @@ Upstream replaced this connector's README.md with a symlink to the shared templa
 (`../_shared/README-declarative-sources.md`, upstream commit 8ccae5c6e7), so Primer's notes live here.
 
 Primer runs this connector from its own image, not the public registry. This branch is upstream
-`source-linkedin-ads` 5.6.4 (commit `69739ebc`, the `custom-linkedin-ads-v1.7.0-1` branch) plus:
+`source-linkedin-ads` 6.2.13 (upstream master `f5cbf0fd54`, 2026-11-17) plus Primer's commits, ported from
+`custom-linkedin-ads-v1.7.0-2` (upstream 5.6.4 plus the same commits):
+
+- `dmp_segments`: the DMP segments stream (`/dmpSegments`, full refresh), which upstream does not have.
 
 - `Linkedin-Version` 202609 on every request, instead of upstream's 202601, which LinkedIn retires on
   2027-01-15. An unmerged upstream branch makes the same change (`devin/1791774633-linkedin-ads-api-202609`).
@@ -22,6 +25,10 @@ Primer runs this connector from its own image, not the public registry. This bra
   connector's adAnalytics budget (6 calls / 10 s) from being spent on archived campaigns. Widen it (e.g. add
   `PAUSED`) if late-attributed conversions on recently paused campaigns matter more than sync time.
 
+Fitted to upstream 6.x: `dmp_segments` and `tracking_parameters` use `LinkedInAdsErrorHandler` like upstream's
+streams; `ad_impression_device_analytics` keeps upstream's 50-campaign batching over `active_campaigns`;
+`ad_campaign_group_analytics` sets `global_substream_cursor: false` so it keeps one cursor per account.
+
 Stream and field selection for Primer's connections lives in the platform repo
 (`services/ad-adapter/ad-campaigns-stats/airbyteHelpers.ts`); a stream defined here but not selected there is
 never synced. Tests: `unit_tests/test_primer_streams.py` (run with the rest of `unit_tests/`). After changing a
@@ -32,14 +39,18 @@ output) so ad-adapter's CI check of selected fields stays true.
 Build and publish (no `airbyte-ci` needed; the base image tag comes from `metadata.yaml`):
 
 ```bash
-BASE=docker.io/airbyte/source-declarative-manifest:7.9.2
+BASE=docker.io/airbyte/source-declarative-manifest:7.49.0@sha256:349bbed19f7f62315db4f04d87e2b0b52f9fd4b1131d78d6a981db1681d627ad
 printf 'FROM %s\nCOPY --chown=airbyte:airbyte manifest.yaml components.py /airbyte/integration_code/source_declarative_manifest/\nCOPY --chown=airbyte:airbyte manifest.yaml /airbyte/integration_code/manifest.yaml\n' "$BASE" > /tmp/Dockerfile.primer
 docker build --platform linux/amd64 -f /tmp/Dockerfile.primer -t airbyte/source-linkedin-ads:dev .
 docker run --rm airbyte/source-linkedin-ads:dev spec
 docker run --rm -v "$PWD/secrets:/secrets" airbyte/source-linkedin-ads:dev discover --config /secrets/config.json
 ```
 
-Tag as `407964406633.dkr.ecr.us-west-1.amazonaws.com/airbyte/source-linkedin-ads:5.6.4-<git sha of this branch>`,
-push, then set it as the default version of the `custom-linkedin-ads` source definition in Airbyte (staging first).
-Leave `dockerImageTag` in `metadata.yaml` alone; the ECR tag carries the fork SHA. Do not rebase onto stock 6.0.x
-without checking `dmp_segments`, which 6.0.x dropped and Primer depends on.
+`dockerImageTag` in `metadata.yaml` is `<upstream version>-primer.<n>` (now `6.2.13-primer.1`). Upstream never
+publishes a `-primer` tag (it uses plain versions, `-rc.<n>` and `-preview.<sha>`), so the two cannot collide.
+Raise `<n>` for each Primer change on the same upstream version, and reset it to 1 after moving to a newer upstream.
+
+Tag the image as `407964406633.dkr.ecr.us-west-1.amazonaws.com/airbyte/source-linkedin-ads:<dockerImageTag>-<git sha
+of this branch>`, push, then set it as the default version of the `custom-linkedin-ads` source definition in
+Airbyte (staging first). Before moving to a newer upstream, check that `dmp_segments` and the other Primer
+streams above survive the merge, since upstream has none of them.
