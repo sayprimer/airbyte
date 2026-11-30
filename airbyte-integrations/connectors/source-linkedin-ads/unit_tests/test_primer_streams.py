@@ -4,9 +4,11 @@
 #
 
 import re
+from datetime import date
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
+import pytest
 import yaml
 from freezegun import freeze_time
 
@@ -28,6 +30,19 @@ CONFIG = {
     "credentials": {"auth_method": "access_token", "access_token": "access_token"},
 }
 CONFIG_WITHOUT_PIVOT_START = {k: v for k, v in CONFIG.items() if k != "analytics_pivot_start_date"}
+
+# The nine audience-pivot streams that partition over active_campaigns and start at analytics_pivot_start_date.
+PIVOT_STREAMS = [
+    "ad_impression_device_analytics",
+    "ad_member_company_analytics",
+    "ad_member_company_size_analytics",
+    "ad_member_country_analytics",
+    "ad_member_industry_analytics",
+    "ad_member_job_function_analytics",
+    "ad_member_job_title_analytics",
+    "ad_member_region_analytics",
+    "ad_member_seniority_analytics",
+]
 
 
 def _mock_parents(requests_mock):
@@ -109,13 +124,14 @@ def test_campaign_group_analytics_reads_group_grain_rows(requests_mock):
 
 
 @freeze_time("2021-03-01")
-def test_member_pivot_streams_start_at_analytics_pivot_start_date(requests_mock):
+@pytest.mark.parametrize("stream_name", PIVOT_STREAMS)
+def test_member_pivot_streams_start_at_analytics_pivot_start_date(requests_mock, stream_name):
     _mock_parents(requests_mock)
 
-    with_key = find_stream("ad_member_company_analytics", CONFIG)
+    with_key = find_stream(stream_name, CONFIG)
     assert [p.to_slice()["start_time"] for p in with_key.generate_partitions()] == ["2021-02-01"]
 
-    without_key = find_stream("ad_member_company_analytics", CONFIG_WITHOUT_PIVOT_START)
+    without_key = find_stream(stream_name, CONFIG_WITHOUT_PIVOT_START)
     assert [p.to_slice()["start_time"] for p in without_key.generate_partitions()] == ["2021-01-01", "2021-01-31"]
 
 
@@ -129,10 +145,11 @@ def test_campaign_analytics_ignores_analytics_pivot_start_date(requests_mock):
 
 
 @freeze_time("2021-03-01")
-def test_member_pivot_streams_only_read_active_campaigns_by_default(requests_mock):
+@pytest.mark.parametrize("stream_name", PIVOT_STREAMS)
+def test_member_pivot_streams_only_read_active_campaigns_by_default(requests_mock, stream_name):
     _mock_parents(requests_mock)
 
-    list(find_stream("ad_member_company_analytics", CONFIG).generate_partitions())
+    list(find_stream(stream_name, CONFIG).generate_partitions())
     assert _campaign_searches(requests_mock) == ["(status:(values:List(ACTIVE)))"]
 
 
@@ -195,3 +212,19 @@ def test_upstream_streams_left_out_of_the_build():
     assert names.isdisjoint(UPSTREAM_STREAMS_LEFT_OUT)
     manifest = yaml.safe_load((Path(__file__).parent.parent / "manifest.yaml").read_text())
     assert set(UPSTREAM_STREAMS_LEFT_OUT) <= set(manifest["definitions"]["streams"])
+
+
+@freeze_time("2021-08-01")
+def test_campaign_group_analytics_window_keeps_reach(requests_mock):
+    # LinkedIn returns approximateMemberReach only when the requested dateRange is at most 91 days (verified
+    # 2026-09-14). The stream inherits ad_campaign_analytics' P30D step; a wider step would silently null reach.
+    manifest = yaml.safe_load((Path(__file__).parent.parent / "manifest.yaml").read_text())
+    streams = {s["name"]: s for s in ManifestReferenceResolver().preprocess_manifest(manifest)["streams"]}
+    assert streams["ad_campaign_group_analytics"]["incremental_sync"]["step"] == "P30D"
+
+    _mock_parents(requests_mock)
+    slices = [p.to_slice() for p in find_stream("ad_campaign_group_analytics", CONFIG_WITHOUT_PIVOT_START).generate_partitions()]
+    assert len(slices) > 1
+    for s in slices:
+        days = (date.fromisoformat(s["end_time"]) - date.fromisoformat(s["start_time"])).days + 1
+        assert days <= 91, s
