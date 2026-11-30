@@ -6,6 +6,9 @@ Upstream replaced this connector's README.md with a symlink to the shared templa
 Primer runs this connector from its own image, not the public registry. This branch is upstream
 `source-linkedin-ads` 5.6.4 (commit `69739ebc`, the `custom-linkedin-ads-v1.7.0-1` branch) plus:
 
+- `Linkedin-Version` 202609 on every request, instead of upstream's 202601, which LinkedIn retires on
+  2027-01-15. An unmerged upstream branch makes the same change (`devin/1791774633-linkedin-ads-api-202609`).
+  `unit_tests/test_source.py` checks every header.
 - `tracking_parameters` — one record per campaign from `/adTrackingParameters`, full refresh. LinkedIn answers
   404 for a campaign with no parameters; that is ignored. Inherits the `campaigns` requester.
 - `ad_campaign_group_analytics` — `/adAnalytics` at `pivot=CAMPAIGN_GROUP`, queried per **account** rather than

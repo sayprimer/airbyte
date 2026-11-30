@@ -27,13 +27,14 @@ from airbyte_cdk.sources.types import Record, StreamSlice
 from airbyte_cdk.utils.traced_exception import AirbyteTracedException
 from unit_tests.utils import run_read
 
-from .conftest import find_stream, get_source, load_json_file
+from .conftest import _YAML_FILE_PATH, find_stream, get_source, load_json_file
 
 
 logger = logging.getLogger("airbyte")
 
 
 LINKEDIN_VERSION_API = 202404
+EXPECTED_LINKEDIN_VERSION = "202609"
 
 TEST_OAUTH_CONFIG: dict = {
     "start_date": "2021-08-01",
@@ -105,6 +106,38 @@ class TestAllStreams:
                 stream_config["retriever"]["requester"]["use_cache"] = False
 
         return stream_configs
+
+    def test_all_streams_send_expected_linkedin_version_header(self):
+        config = {
+            **TEST_CONFIG,
+            "ad_analytics_reports": [{"name": "ShareAdByMonth", "pivot_by": "COMPANY", "time_granularity": "MONTHLY"}],
+        }
+        streams = get_source(config).streams(config=config)
+
+        assert {stream.name for stream in streams} >= {"ad_campaign_analytics", "creatives", "dmp_segments", "custom_ShareAdByMonth"}
+        for stream in streams:
+            requester = stream._stream_partition_generator._partition_factory._retriever.requester
+            headers = requester.get_request_headers(
+                stream_state={}, stream_slice=StreamSlice(partition={}, cursor_slice={}), next_page_token=None
+            )
+            header_lookup = {key.lower(): value for key, value in headers.items()}
+            assert str(header_lookup.get("linkedin-version")) == EXPECTED_LINKEDIN_VERSION, stream.name
+
+    def test_manifest_pins_single_linkedin_version(self):
+        # Reads the raw manifest, so templates and a header added under a new name are caught too.
+        def versions(node):
+            if isinstance(node, dict):
+                for key, value in node.items():
+                    if isinstance(key, str) and key.lower() == "linkedin-version":
+                        yield value
+                    else:
+                        yield from versions(value)
+            elif isinstance(node, list):
+                for item in node:
+                    yield from versions(item)
+
+        found = list(versions(yaml.safe_load(_YAML_FILE_PATH.read_text())))
+        assert set(found) == {EXPECTED_LINKEDIN_VERSION}
 
     @pytest.mark.parametrize("error_code", [429, 500, 503])
     def test_should_retry_on_error(self, error_code, requests_mock, mocker):
