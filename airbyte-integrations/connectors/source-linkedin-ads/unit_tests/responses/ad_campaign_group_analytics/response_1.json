@@ -1,0 +1,31 @@
+{
+  "paging": {
+    "start": 0,
+    "count": 10,
+    "links": []
+  },
+  "elements": [
+    {
+      "clicks": 345,
+      "impressions": 8236,
+      "costInUsd": "124.3",
+      "approximateMemberReach": 5467,
+      "dateRange": {
+        "start": {"year": 2021, "month": 2, "day": 1},
+        "end": {"year": 2021, "month": 2, "day": 1}
+      },
+      "pivotValues": ["urn:li:sponsoredCampaignGroup:806349894"]
+    },
+    {
+      "clicks": 12,
+      "impressions": 900,
+      "costInUsd": "10.5",
+      "approximateMemberReach": 640,
+      "dateRange": {
+        "start": {"year": 2021, "month": 2, "day": 2},
+        "end": {"year": 2021, "month": 2, "day": 2}
+      },
+      "pivotValues": ["urn:li:sponsoredCampaignGroup:806349894"]
+    }
+  ]
+}

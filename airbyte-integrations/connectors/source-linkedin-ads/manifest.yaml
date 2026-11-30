@@ -45,7 +45,7 @@ definitions:
           request_parameters:
             q: search
           request_headers:
-            Linkedin-Version: "202601"
+            Linkedin-Version: "202609"
           error_handler:
             type: DefaultErrorHandler
             response_filters:
@@ -114,7 +114,7 @@ definitions:
             # support pageToken); count must match the OffsetIncrement page_size below.
             count: "500"
           request_headers:
-            Linkedin-Version: "202601"
+            Linkedin-Version: "202609"
           error_handler:
             type: CustomErrorHandler
             class_name: source_declarative_manifest.components.LinkedInAdsErrorHandler
@@ -166,7 +166,7 @@ definitions:
             count: "500"
             accounts: "urn:li:sponsoredAccount:{{ stream_slice.get('account_id') }}"
           request_headers:
-            Linkedin-Version: "202601"
+            Linkedin-Version: "202609"
           error_handler:
             type: CustomErrorHandler
             class_name: source_declarative_manifest.components.LinkedInAdsErrorHandler
@@ -213,6 +213,56 @@ definitions:
         type: InlineSchemaLoader
         schema:
           $ref: "#/schemas/account_users"
+    dmp_segments:
+      type: DeclarativeStream
+      name: dmp_segments
+      primary_key:
+        - id
+      retriever:
+        type: SimpleRetriever
+        requester:
+          $ref: "#/definitions/base_requester"
+          path: dmpSegments?account=urn%3Ali%3AsponsoredAccount%3A{{stream_slice.get('account_id')}}
+          http_method: GET
+          request_parameters:
+            q: account
+            count: "500"
+          request_headers:
+            Linkedin-Version: "202609"
+            X-Restli-Protocol-Version: 2.0.0
+          error_handler:
+            type: CustomErrorHandler
+            class_name: source_declarative_manifest.components.LinkedInAdsErrorHandler
+            backoff_strategies:
+              - type: ExponentialBackoffStrategy
+                factor: 5
+        record_selector:
+          type: RecordSelector
+          extractor:
+            type: CustomRecordExtractor
+            class_name: source_declarative_manifest.components.LinkedInAdsRecordExtractor
+          schema_normalization: Default
+        paginator:
+          type: DefaultPaginator
+          page_token_option:
+            type: RequestOption
+            inject_into: request_parameter
+            field_name: start
+          pagination_strategy:
+            type: OffsetIncrement
+            page_size: 500
+        partition_router:
+          type: SubstreamPartitionRouter
+          parent_stream_configs:
+            - type: ParentStreamConfig
+              parent_key: id
+              partition_field: account_id
+              stream:
+                $ref: "#/definitions/streams/accounts"
+      schema_loader:
+        type: InlineSchemaLoader
+        schema:
+          $ref: "#/schemas/dmp_segments"
     campaigns:
       type: DeclarativeStream
       name: campaigns
@@ -231,7 +281,7 @@ definitions:
             q: search
             search: "(status:(values:List(ACTIVE,PAUSED,ARCHIVED,COMPLETED,CANCELED,DRAFT,PENDING_DELETION,REMOVED)))"
           request_headers:
-            Linkedin-Version: "202601"
+            Linkedin-Version: "202609"
             X-Restli-Protocol-Version: 2.0.0
           error_handler:
             type: CustomErrorHandler
@@ -285,6 +335,21 @@ definitions:
         type: InlineSchemaLoader
         schema:
           $ref: "#/schemas/campaigns"
+    # Parent for the nine audience-pivot analytics streams: only campaigns whose status is in
+    # `analytics_pivot_campaign_statuses` (default ACTIVE). Every campaign costs each pivot stream one
+    # /adAnalytics call per sync, so paused/archived/completed campaigns would otherwise dominate the
+    # connector's adAnalytics budget forever. Trade-off: a campaign that leaves the list stops accruing
+    # late-attributed conversions in the pivot streams; ad_campaign_analytics still covers every status.
+    active_campaigns:
+      $ref: "#/definitions/streams/campaigns"
+      name: active_campaigns
+      retriever:
+        $ref: "#/definitions/streams/campaigns/retriever"
+        requester:
+          $ref: "#/definitions/streams/campaigns/retriever/requester"
+          request_parameters:
+            q: search
+            search: "(status:(values:List({{ (config.get('analytics_pivot_campaign_statuses') or ['ACTIVE']) | join(',') }})))"
     campaign_groups:
       type: DeclarativeStream
       name: campaign_groups
@@ -303,7 +368,7 @@ definitions:
             q: search
             search: "(status:(values:List(ACTIVE,ARCHIVED,CANCELED,DRAFT,PAUSED,PENDING_DELETION,REMOVED)))"
           request_headers:
-            Linkedin-Version: "202601"
+            Linkedin-Version: "202609"
             X-Restli-Protocol-Version: 2.0.0
           error_handler:
             type: CustomErrorHandler
@@ -371,7 +436,7 @@ definitions:
           request_parameters:
             q: criteria
           request_headers:
-            Linkedin-Version: "202601"
+            Linkedin-Version: "202609"
             X-RestLi-Method: FINDER
           error_handler:
             type: CustomErrorHandler
@@ -442,7 +507,7 @@ definitions:
             account: urn:li:sponsoredAccount:{{stream_slice.get('account_id')}}
             count: "500"
           request_headers:
-            Linkedin-Version: "202601"
+            Linkedin-Version: "202609"
             X-Restli-Protocol-Version: 2.0.0
           error_handler:
             type: CustomErrorHandler
@@ -505,7 +570,7 @@ definitions:
             q: owner
             count: "500"
           request_headers:
-            LinkedIn-Version: "202601"
+            LinkedIn-Version: "202609"
             X-Restli-Protocol-Version: 2.0.0
           error_handler:
             type: CustomErrorHandler
@@ -557,7 +622,7 @@ definitions:
             q: owner
             count: "500"
           request_headers:
-            LinkedIn-Version: "202601"
+            LinkedIn-Version: "202609"
             X-Restli-Protocol-Version: 2.0.0
           error_handler:
             type: CustomErrorHandler
@@ -610,7 +675,7 @@ definitions:
           path: posts/{{ stream_slice.get('post_urn') | replace(':', '%3A') }}
           http_method: GET
           request_headers:
-            Linkedin-Version: "202601"
+            Linkedin-Version: "202609"
             X-Restli-Protocol-Version: 2.0.0
           error_handler:
             type: CustomErrorHandler
@@ -702,7 +767,7 @@ definitions:
           # those duplicate GETs into one API call (a record is still emitted per reference).
           use_cache: true
           request_headers:
-            Linkedin-Version: "202601"
+            Linkedin-Version: "202609"
             X-Restli-Protocol-Version: 2.0.0
           error_handler:
             type: CustomErrorHandler
@@ -763,7 +828,7 @@ definitions:
             dateRange: "(start:(year:{{ str_to_datetime(stream_interval.get('start_time')).year }},month:{{ str_to_datetime(stream_interval.get('start_time')).month }},day:{{ str_to_datetime(stream_interval.get('start_time')).day }}),end:(year:{{ str_to_datetime(stream_interval.get('end_time')).year }},month:{{ str_to_datetime(stream_interval.get('end_time')).month }},day:{{ str_to_datetime(stream_interval.get('end_time')).day }}))"
             fields: "#/definitions/analytics_query_properties"
           request_headers:
-            Linkedin-Version: "202601"
+            Linkedin-Version: "202609"
             X-Restli-Protocol-Version: 2.0.0
           error_handler:
             $ref: "#/definitions/ad_analytics_error_handler"
@@ -842,7 +907,7 @@ definitions:
             dateRange: "(start:(year:{{ str_to_datetime(stream_interval.get('start_time')).year }},month:{{ str_to_datetime(stream_interval.get('start_time')).month }},day:{{ str_to_datetime(stream_interval.get('start_time')).day }}),end:(year:{{ str_to_datetime(stream_interval.get('end_time')).year }},month:{{ str_to_datetime(stream_interval.get('end_time')).month }},day:{{ str_to_datetime(stream_interval.get('end_time')).day }}))"
             fields: "#/definitions/analytics_query_properties"
           request_headers:
-            Linkedin-Version: "202601"
+            Linkedin-Version: "202609"
             X-Restli-Protocol-Version: 2.0.0
           error_handler:
             $ref: "#/definitions/ad_analytics_error_handler"
@@ -922,7 +987,7 @@ definitions:
             dateRange: "(start:(year:{{ str_to_datetime(stream_interval.get('start_time')).year }},month:{{ str_to_datetime(stream_interval.get('start_time')).month }},day:{{ str_to_datetime(stream_interval.get('start_time')).day }}),end:(year:{{ str_to_datetime(stream_interval.get('end_time')).year }},month:{{ str_to_datetime(stream_interval.get('end_time')).month }},day:{{ str_to_datetime(stream_interval.get('end_time')).day }}))"
             fields: "#/definitions/impression_device_analytics_query_properties"
           request_headers:
-            Linkedin-Version: "202601"
+            Linkedin-Version: "202609"
             X-Restli-Protocol-Version: 2.0.0
           error_handler:
             $ref: "#/definitions/ad_analytics_error_handler"
@@ -945,7 +1010,7 @@ definitions:
                 parent_key: id
                 partition_field: campaign_id
                 stream:
-                  $ref: "#/definitions/streams/campaigns"
+                  $ref: "#/definitions/streams/active_campaigns"
       incremental_sync:
         type: DatetimeBasedCursor
         cursor_field: end_date
@@ -958,7 +1023,7 @@ definitions:
         lookback_window: P{{ config.get('lookback_window', 0) }}D
         start_datetime:
           type: MinMaxDatetime
-          datetime: "{{ config['start_date'] }}"
+          datetime: "{{ config.get('analytics_pivot_start_date') or config['start_date'] }}"
           datetime_format: "%Y-%m-%d"
       transformations:
         - type: AddFields
@@ -1002,7 +1067,7 @@ definitions:
             dateRange: "(start:(year:{{ str_to_datetime(stream_interval.get('start_time')).year }},month:{{ str_to_datetime(stream_interval.get('start_time')).month }},day:{{ str_to_datetime(stream_interval.get('start_time')).day }}),end:(year:{{ str_to_datetime(stream_interval.get('end_time')).year }},month:{{ str_to_datetime(stream_interval.get('end_time')).month }},day:{{ str_to_datetime(stream_interval.get('end_time')).day }}))"
             fields: "#/definitions/analytics_query_properties"
           request_headers:
-            Linkedin-Version: "202601"
+            Linkedin-Version: "202609"
             X-Restli-Protocol-Version: 2.0.0
           error_handler:
             $ref: "#/definitions/ad_analytics_error_handler"
@@ -1021,7 +1086,7 @@ definitions:
               parent_key: id
               partition_field: campaign_id
               stream:
-                $ref: "#/definitions/streams/campaigns"
+                $ref: "#/definitions/streams/active_campaigns"
       incremental_sync:
         type: DatetimeBasedCursor
         cursor_field: end_date
@@ -1033,7 +1098,7 @@ definitions:
         lookback_window: P{{ config.get('lookback_window', 0) }}D
         start_datetime:
           type: MinMaxDatetime
-          datetime: "{{ config['start_date'] }}"
+          datetime: "{{ config.get('analytics_pivot_start_date') or config['start_date'] }}"
           datetime_format: "%Y-%m-%d"
       transformations:
         - type: AddFields
@@ -1077,7 +1142,7 @@ definitions:
             dateRange: "(start:(year:{{ str_to_datetime(stream_interval.get('start_time')).year }},month:{{ str_to_datetime(stream_interval.get('start_time')).month }},day:{{ str_to_datetime(stream_interval.get('start_time')).day }}),end:(year:{{ str_to_datetime(stream_interval.get('end_time')).year }},month:{{ str_to_datetime(stream_interval.get('end_time')).month }},day:{{ str_to_datetime(stream_interval.get('end_time')).day }}))"
             fields: "#/definitions/analytics_query_properties"
           request_headers:
-            Linkedin-Version: "202601"
+            Linkedin-Version: "202609"
             X-Restli-Protocol-Version: 2.0.0
           error_handler:
             $ref: "#/definitions/ad_analytics_error_handler"
@@ -1096,7 +1161,7 @@ definitions:
               parent_key: id
               partition_field: campaign_id
               stream:
-                $ref: "#/definitions/streams/campaigns"
+                $ref: "#/definitions/streams/active_campaigns"
       incremental_sync:
         type: DatetimeBasedCursor
         cursor_field: end_date
@@ -1108,7 +1173,7 @@ definitions:
         lookback_window: P{{ config.get('lookback_window', 0) }}D
         start_datetime:
           type: MinMaxDatetime
-          datetime: "{{ config['start_date'] }}"
+          datetime: "{{ config.get('analytics_pivot_start_date') or config['start_date'] }}"
           datetime_format: "%Y-%m-%d"
       transformations:
         - type: AddFields
@@ -1152,7 +1217,7 @@ definitions:
             dateRange: "(start:(year:{{ str_to_datetime(stream_interval.get('start_time')).year }},month:{{ str_to_datetime(stream_interval.get('start_time')).month }},day:{{ str_to_datetime(stream_interval.get('start_time')).day }}),end:(year:{{ str_to_datetime(stream_interval.get('end_time')).year }},month:{{ str_to_datetime(stream_interval.get('end_time')).month }},day:{{ str_to_datetime(stream_interval.get('end_time')).day }}))"
             fields: "#/definitions/analytics_query_properties"
           request_headers:
-            Linkedin-Version: "202601"
+            Linkedin-Version: "202609"
             X-Restli-Protocol-Version: 2.0.0
           error_handler:
             $ref: "#/definitions/ad_analytics_error_handler"
@@ -1171,7 +1236,7 @@ definitions:
               parent_key: id
               partition_field: campaign_id
               stream:
-                $ref: "#/definitions/streams/campaigns"
+                $ref: "#/definitions/streams/active_campaigns"
       incremental_sync:
         type: DatetimeBasedCursor
         cursor_field: end_date
@@ -1183,7 +1248,7 @@ definitions:
         lookback_window: P{{ config.get('lookback_window', 0) }}D
         start_datetime:
           type: MinMaxDatetime
-          datetime: "{{ config['start_date'] }}"
+          datetime: "{{ config.get('analytics_pivot_start_date') or config['start_date'] }}"
           datetime_format: "%Y-%m-%d"
       transformations:
         - type: AddFields
@@ -1227,7 +1292,7 @@ definitions:
             dateRange: "(start:(year:{{ str_to_datetime(stream_interval.get('start_time')).year }},month:{{ str_to_datetime(stream_interval.get('start_time')).month }},day:{{ str_to_datetime(stream_interval.get('start_time')).day }}),end:(year:{{ str_to_datetime(stream_interval.get('end_time')).year }},month:{{ str_to_datetime(stream_interval.get('end_time')).month }},day:{{ str_to_datetime(stream_interval.get('end_time')).day }}))"
             fields: "#/definitions/analytics_query_properties"
           request_headers:
-            Linkedin-Version: "202601"
+            Linkedin-Version: "202609"
             X-Restli-Protocol-Version: 2.0.0
           error_handler:
             $ref: "#/definitions/ad_analytics_error_handler"
@@ -1246,7 +1311,7 @@ definitions:
               parent_key: id
               partition_field: campaign_id
               stream:
-                $ref: "#/definitions/streams/campaigns"
+                $ref: "#/definitions/streams/active_campaigns"
       incremental_sync:
         type: DatetimeBasedCursor
         cursor_field: end_date
@@ -1258,7 +1323,7 @@ definitions:
         lookback_window: P{{ config.get('lookback_window', 0) }}D
         start_datetime:
           type: MinMaxDatetime
-          datetime: "{{ config['start_date'] }}"
+          datetime: "{{ config.get('analytics_pivot_start_date') or config['start_date'] }}"
           datetime_format: "%Y-%m-%d"
       transformations:
         - type: AddFields
@@ -1302,7 +1367,7 @@ definitions:
             dateRange: "(start:(year:{{ str_to_datetime(stream_interval.get('start_time')).year }},month:{{ str_to_datetime(stream_interval.get('start_time')).month }},day:{{ str_to_datetime(stream_interval.get('start_time')).day }}),end:(year:{{ str_to_datetime(stream_interval.get('end_time')).year }},month:{{ str_to_datetime(stream_interval.get('end_time')).month }},day:{{ str_to_datetime(stream_interval.get('end_time')).day }}))"
             fields: "#/definitions/analytics_query_properties"
           request_headers:
-            Linkedin-Version: "202601"
+            Linkedin-Version: "202609"
             X-Restli-Protocol-Version: 2.0.0
           error_handler:
             $ref: "#/definitions/ad_analytics_error_handler"
@@ -1321,7 +1386,7 @@ definitions:
               parent_key: id
               partition_field: campaign_id
               stream:
-                $ref: "#/definitions/streams/campaigns"
+                $ref: "#/definitions/streams/active_campaigns"
       incremental_sync:
         type: DatetimeBasedCursor
         cursor_field: end_date
@@ -1333,7 +1398,7 @@ definitions:
         lookback_window: P{{ config.get('lookback_window', 0) }}D
         start_datetime:
           type: MinMaxDatetime
-          datetime: "{{ config['start_date'] }}"
+          datetime: "{{ config.get('analytics_pivot_start_date') or config['start_date'] }}"
           datetime_format: "%Y-%m-%d"
       transformations:
         - type: AddFields
@@ -1377,7 +1442,7 @@ definitions:
             dateRange: "(start:(year:{{ str_to_datetime(stream_interval.get('start_time')).year }},month:{{ str_to_datetime(stream_interval.get('start_time')).month }},day:{{ str_to_datetime(stream_interval.get('start_time')).day }}),end:(year:{{ str_to_datetime(stream_interval.get('end_time')).year }},month:{{ str_to_datetime(stream_interval.get('end_time')).month }},day:{{ str_to_datetime(stream_interval.get('end_time')).day }}))"
             fields: "#/definitions/analytics_query_properties"
           request_headers:
-            Linkedin-Version: "202601"
+            Linkedin-Version: "202609"
             X-Restli-Protocol-Version: 2.0.0
           error_handler:
             $ref: "#/definitions/ad_analytics_error_handler"
@@ -1396,7 +1461,7 @@ definitions:
               parent_key: id
               partition_field: campaign_id
               stream:
-                $ref: "#/definitions/streams/campaigns"
+                $ref: "#/definitions/streams/active_campaigns"
       incremental_sync:
         type: DatetimeBasedCursor
         cursor_field: end_date
@@ -1408,7 +1473,7 @@ definitions:
         lookback_window: P{{ config.get('lookback_window', 0) }}D
         start_datetime:
           type: MinMaxDatetime
-          datetime: "{{ config['start_date'] }}"
+          datetime: "{{ config.get('analytics_pivot_start_date') or config['start_date'] }}"
           datetime_format: "%Y-%m-%d"
       transformations:
         - type: AddFields
@@ -1452,7 +1517,7 @@ definitions:
             dateRange: "(start:(year:{{ str_to_datetime(stream_interval.get('start_time')).year }},month:{{ str_to_datetime(stream_interval.get('start_time')).month }},day:{{ str_to_datetime(stream_interval.get('start_time')).day }}),end:(year:{{ str_to_datetime(stream_interval.get('end_time')).year }},month:{{ str_to_datetime(stream_interval.get('end_time')).month }},day:{{ str_to_datetime(stream_interval.get('end_time')).day }}))"
             fields: "#/definitions/analytics_query_properties"
           request_headers:
-            Linkedin-Version: "202601"
+            Linkedin-Version: "202609"
             X-Restli-Protocol-Version: 2.0.0
           error_handler:
             $ref: "#/definitions/ad_analytics_error_handler"
@@ -1471,7 +1536,7 @@ definitions:
               parent_key: id
               partition_field: campaign_id
               stream:
-                $ref: "#/definitions/streams/campaigns"
+                $ref: "#/definitions/streams/active_campaigns"
       incremental_sync:
         type: DatetimeBasedCursor
         cursor_field: end_date
@@ -1483,7 +1548,7 @@ definitions:
         lookback_window: P{{ config.get('lookback_window', 0) }}D
         start_datetime:
           type: MinMaxDatetime
-          datetime: "{{ config['start_date'] }}"
+          datetime: "{{ config.get('analytics_pivot_start_date') or config['start_date'] }}"
           datetime_format: "%Y-%m-%d"
       transformations:
         - type: AddFields
@@ -1527,7 +1592,7 @@ definitions:
             dateRange: "(start:(year:{{ str_to_datetime(stream_interval.get('start_time')).year }},month:{{ str_to_datetime(stream_interval.get('start_time')).month }},day:{{ str_to_datetime(stream_interval.get('start_time')).day }}),end:(year:{{ str_to_datetime(stream_interval.get('end_time')).year }},month:{{ str_to_datetime(stream_interval.get('end_time')).month }},day:{{ str_to_datetime(stream_interval.get('end_time')).day }}))"
             fields: "#/definitions/analytics_query_properties"
           request_headers:
-            Linkedin-Version: "202601"
+            Linkedin-Version: "202609"
             X-Restli-Protocol-Version: 2.0.0
           error_handler:
             $ref: "#/definitions/ad_analytics_error_handler"
@@ -1546,7 +1611,7 @@ definitions:
               parent_key: id
               partition_field: campaign_id
               stream:
-                $ref: "#/definitions/streams/campaigns"
+                $ref: "#/definitions/streams/active_campaigns"
       incremental_sync:
         type: DatetimeBasedCursor
         cursor_field: end_date
@@ -1558,7 +1623,7 @@ definitions:
         lookback_window: P{{ config.get('lookback_window', 0) }}D
         start_datetime:
           type: MinMaxDatetime
-          datetime: "{{ config['start_date'] }}"
+          datetime: "{{ config.get('analytics_pivot_start_date') or config['start_date'] }}"
           datetime_format: "%Y-%m-%d"
       transformations:
         - type: AddFields
@@ -1681,8 +1746,112 @@ definitions:
               value_type: string
       schema_loader:
         $ref: "#/definitions/custom_report_schema_loader"
+    # Campaign-level URL tracking parameters (effective_tracking_template / effective_url_utms).
+    # One record per campaign; LinkedIn answers 404 for campaigns with none, which is ignored.
+    tracking_parameters:
+      type: DeclarativeStream
+      name: tracking_parameters
+      primary_key:
+        - sponsoredCampaign
+      retriever:
+        type: SimpleRetriever
+        requester:
+          $ref: "#/definitions/streams/campaigns/retriever/requester"
+          path: "adTrackingParameters/(adEntity:(sponsoredCampaign:urn%3Ali%3AsponsoredCampaign%3A{{ stream_partition.get('campaign_id') }}))"
+          request_parameters: {}
+          error_handler:
+            type: CustomErrorHandler
+            class_name: source_declarative_manifest.components.LinkedInAdsErrorHandler
+            response_filters:
+              - type: HttpResponseFilter
+                http_codes: [404]
+                action: IGNORE
+            backoff_strategies:
+              - type: ExponentialBackoffStrategy
+                factor: 5
+        record_selector:
+          type: RecordSelector
+          extractor:
+            type: DpathExtractor
+            field_path: []
+        paginator:
+          type: NoPagination
+        partition_router:
+          type: SubstreamPartitionRouter
+          parent_stream_configs:
+            - type: ParentStreamConfig
+              parent_key: id
+              partition_field: campaign_id
+              stream:
+                $ref: "#/definitions/streams/campaigns"
+      transformations:
+        - type: AddFields
+          fields:
+            - path: [sponsoredCampaign]
+              value: "urn:li:sponsoredCampaign:{{ stream_partition.get('campaign_id') }}"
+              value_type: string
+      schema_loader:
+        type: InlineSchemaLoader
+        schema:
+          $ref: "#/schemas/tracking_parameters"
+
+    # ad_campaign_analytics queried per account at pivot=CAMPAIGN_GROUP, so approximateMemberReach is
+    # deduped at campaign-group grain (LinkedIn campaign group = Primer campaign).
+    ad_campaign_group_analytics:
+      $ref: "#/definitions/streams/ad_campaign_analytics"
+      name: ad_campaign_group_analytics
+      primary_key:
+        - string_of_pivot_values
+        - end_date
+      retriever:
+        $ref: "#/definitions/streams/ad_campaign_analytics/retriever"
+        $parameters:
+          name: ad_campaign_group_analytics
+        requester:
+          $ref: "#/definitions/streams/ad_campaign_analytics/retriever/requester"
+          request_parameters:
+            q: analytics
+            pivot: "(value:CAMPAIGN_GROUP)"
+            timeGranularity: "(value:DAILY)"
+            accounts: "List(urn%3Ali%3AsponsoredAccount%3A{{ stream_partition.get('account_id') }})"
+            dateRange: "(start:(year:{{ str_to_datetime(stream_interval.get('start_time')).year }},month:{{ str_to_datetime(stream_interval.get('start_time')).month }},day:{{ str_to_datetime(stream_interval.get('start_time')).day }}),end:(year:{{ str_to_datetime(stream_interval.get('end_time')).year }},month:{{ str_to_datetime(stream_interval.get('end_time')).month }},day:{{ str_to_datetime(stream_interval.get('end_time')).day }}))"
+            fields: "#/definitions/analytics_query_properties"
+        partition_router:
+          type: SubstreamPartitionRouter
+          parent_stream_configs:
+            - type: ParentStreamConfig
+              parent_key: id
+              partition_field: account_id
+              stream:
+                $ref: "#/definitions/streams/accounts"
+      # Inherits step P30D. LinkedIn only returns approximateMemberReach when the requested dateRange is at most
+      # 91 days (verified 2026-09-14: 91 days -> present, 92 -> key absent); a wider step silently nulls reach.
+      # Upstream 6.0.0 set global_substream_cursor on ad_campaign_analytics because it now groups 50 campaigns per
+      # partition. This stream is not grouped (one partition per account), so it keeps per-account state as before.
+      incremental_sync:
+        $ref: "#/definitions/streams/ad_campaign_analytics/incremental_sync"
+        global_substream_cursor: false
+        start_datetime:
+          type: MinMaxDatetime
+          datetime: "{{ config.get('analytics_pivot_start_date') or config['start_date'] }}"
+          datetime_format: "%Y-%m-%d"
+      transformations:
+        - type: AddFields
+          fields:
+            - path: [sponsoredCampaignGroup]
+              value: "{{ record.get('pivotValues', [''])[0].split(':')[-1] }}"
+              value_type: string
+        - type: AddFields
+          fields:
+            - path: [pivot]
+              value: "CAMPAIGN_GROUP"
+              value_type: string
+      schema_loader:
+        type: InlineSchemaLoader
+        schema:
+          $ref: "#/schemas/ad_campaign_group_analytics"
   custom_report_request_headers:
-    Linkedin-Version: "202601"
+    Linkedin-Version: "202609"
     X-Restli-Protocol-Version: 2.0.0
   custom_report_error_handler:
     type: CustomErrorHandler
@@ -1881,17 +2050,20 @@ definitions:
     property_selector:
       type: JsonSchemaPropertySelector
 
+# Primer: upstream's `organizations` (6.2.0) and `videos` (6.1.0) are defined above but left out of this list.
+# Connections that auto-propagate schema changes would switch on every stream a connector upgrade adds, and
+# `organizations` needs r_organization_admin: without it LinkedIn answers 403 and the
+# sync fails. To re-add them, see PRIMER.md ("Upstream streams left out").
 streams:
   - $ref: "#/definitions/streams/accounts"
-  - $ref: "#/definitions/streams/organizations"
   - $ref: "#/definitions/streams/account_users"
+  - $ref: "#/definitions/streams/dmp_segments"
   - $ref: "#/definitions/streams/campaigns"
   - $ref: "#/definitions/streams/campaign_groups"
   - $ref: "#/definitions/streams/creatives"
   - $ref: "#/definitions/streams/conversions"
   - $ref: "#/definitions/streams/lead_forms"
   - $ref: "#/definitions/streams/lead_form_responses"
-  - $ref: "#/definitions/streams/videos"
   - $ref: "#/definitions/streams/ad_member_seniority_analytics"
   - $ref: "#/definitions/streams/ad_campaign_analytics"
   - $ref: "#/definitions/streams/ad_creative_analytics"
@@ -1903,6 +2075,8 @@ streams:
   - $ref: "#/definitions/streams/ad_member_industry_analytics"
   - $ref: "#/definitions/streams/ad_member_region_analytics"
   - $ref: "#/definitions/streams/ad_member_company_analytics"
+  - $ref: "#/definitions/streams/tracking_parameters"
+  - $ref: "#/definitions/streams/ad_campaign_group_analytics"
 
 dynamic_streams:
   - type: DynamicDeclarativeStream
@@ -2048,6 +2222,32 @@ spec:
         examples:
           - "2021-05-17"
         format: date
+      analytics_pivot_start_date:
+        type: string
+        title: Analytics Pivot Start Date
+        pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        pattern_descriptor: YYYY-MM-DD
+        description: "Optional UTC date in the format YYYY-MM-DD. Start date for the ad_member_*_analytics, ad_impression_device_analytics and ad_campaign_group_analytics streams; defaults to Start Date. Lets those streams backfill a shorter window than the rest of the source (each is one /adAnalytics call per campaign per 30-day slice). LinkedIn documents 2-year retention for professional-demographic data; daily member-pivot rows 8+ months back were verified available."
+        examples:
+          - "2026-01-01"
+        format: date
+      analytics_pivot_campaign_statuses:
+        type: array
+        title: Analytics Pivot Campaign Statuses
+        description: "Campaign statuses the ad_member_*_analytics and ad_impression_device_analytics streams report on. Defaults to ACTIVE only, so paused, completed and archived campaigns do not cost /adAnalytics calls on every sync. Add PAUSED to keep collecting late-attributed conversions for recently paused campaigns. The other streams are not affected."
+        items:
+          type: string
+          enum:
+            - ACTIVE
+            - PAUSED
+            - ARCHIVED
+            - COMPLETED
+            - CANCELED
+            - DRAFT
+            - PENDING_DELETION
+            - REMOVED
+        default:
+          - ACTIVE
       lookback_window:
         type: integer
         title: Lookback Window
@@ -2239,6 +2439,7 @@ metadata:
     accounts: false
     organizations: false
     account_users: false
+    dmp_segments: false
     campaigns: false
     campaign_groups: false
     creatives: false
@@ -2454,6 +2655,87 @@ schemas:
           - string
       user:
         description: The user details including name, email, etc.
+        type:
+          - "null"
+          - string
+
+  dmp_segments:
+    $schema: http://json-schema.org/draft-07/schema#
+    type:
+      - "null"
+      - object
+    title: "DMP Segments"
+    additionalProperties: true
+    properties:
+      accessPolicy:
+        description: The default access policy of this DMP segment.
+        type:
+          - "null"
+          - string
+      account:
+        description: The sponsored account urn that this DMP segment belongs to.
+        type:
+          - "null"
+          - string
+      created:
+        description: The timestamp indicating when the DMP segment was created.
+        type:
+          - "null"
+          - string
+        format: date-time
+      id:
+        description: The id of this DMP segment.
+        type:
+          - "null"
+          - integer
+      destinations:
+        type:
+          - "null"
+          - array
+        description: The destinations and various metadata that the content of this segment will be onboarded to.
+        items:
+          type:
+            - "null"
+            - object
+          properties:
+            created:
+              description: The timestamp when the destination was created.
+              type:
+                - "null"
+                - integer
+            destinationSegmentId:
+              description: The destination segment identifier.
+              type:
+                - "null"
+                - string
+            lastModified:
+              description: The timestamp when the destination was last modified.
+              type:
+                - "null"
+                - integer
+            status:
+              description: The status of the destination.
+              type:
+                - "null"
+                - string
+      lastModified:
+        description: The date and time when the DMP segment was last modified.
+        type:
+          - "null"
+          - string
+        format: date-time
+      name:
+        description: The name of this DMP segment.
+        type:
+          - "null"
+          - string
+      sourcePlatform:
+        description: The source platform from where users profiles are being imported.
+        type:
+          - "null"
+          - string
+      type:
+        description: The content type of the profiles being imported into this DMP segment.
         type:
           - "null"
           - string
@@ -9101,3 +9383,41 @@ schemas:
         type:
           - "null"
           - string
+
+  # Only the fields ad-adapter selects; the record keeps the rest (additionalProperties).
+  tracking_parameters:
+    type: [ "null", object ]
+    additionalProperties: true
+    properties:
+      sponsoredCampaign:
+        type: [ "null", string ]
+      dynamicValueParameters:
+        description: 'Click-time macros keyed by URL parameter, e.g. {"utm_campaign": "CAMPAIGN_NAME"}'
+        type: [ "null", object ]
+        additionalProperties:
+          type: string
+      customValueParameters:
+        description: 'Static URL parameters keyed by name, e.g. {"utm_medium": "paid"}'
+        type: [ "null", object ]
+        additionalProperties:
+          type: string
+
+  # Kept slim on purpose: the analytics request asks for this schema's properties, so listing only
+  # what we need keeps each /adAnalytics call to one field chunk.
+  ad_campaign_group_analytics:
+    type: [ "null", object ]
+    additionalProperties: true
+    properties:
+      sponsoredCampaignGroup: { type: [ "null", string ] }
+      pivot: { type: [ "null", string ] }
+      pivotValues:
+        type: [ "null", array ]
+        items: { type: [ "null", string ] }
+      string_of_pivot_values: { type: [ "null", string ] }
+      start_date: { type: [ "null", string ], format: date }
+      end_date: { type: [ "null", string ], format: date }
+      dateRange: { type: [ "null", object ], additionalProperties: true }
+      costInUsd: { type: [ "null", number ] }
+      impressions: { type: [ "null", number ] }
+      clicks: { type: [ "null", number ] }
+      approximateMemberReach: { type: [ "null", number ] }

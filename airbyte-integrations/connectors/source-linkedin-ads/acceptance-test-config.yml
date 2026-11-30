@@ -28,8 +28,6 @@ acceptance_tests:
             bypass_reason: "Airbyte sandbox account does not have data for this stream"
           - name: lead_form_responses
             bypass_reason: "Airbyte sandbox account does not have data for this stream"
-          - name: videos
-            bypass_reason: "Airbyte sandbox account does not have data for this stream"
           - name: ad_member_company_analytics
             bypass_reason: "The test account returned no records for this stream on 2026-10-09; declared empty until test data is seeded."
           - name: ad_member_company_size_analytics

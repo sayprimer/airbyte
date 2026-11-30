@@ -51,6 +51,24 @@ def get_source(config, catalog: Optional[ConfiguredAirbyteCatalog] = None, state
     return YamlDeclarativeSource(path_to_yaml=str(_YAML_FILE_PATH), catalog=catalog, config=config, state=state)
 
 
+# Upstream streams that Primer's build defines but leaves out of the top-level `streams` list (see PRIMER.md).
+# Their upstream tests still run, against the manifest with the streams put back, so re-adding them stays a
+# one-line change backed by passing tests.
+UPSTREAM_STREAMS_LEFT_OUT = ("organizations", "videos")
+
+
+def get_source_with_upstream_streams(config, catalog: Optional[ConfiguredAirbyteCatalog] = None, state=None):
+    import yaml
+
+    from airbyte_cdk.sources.declarative.concurrent_declarative_source import ConcurrentDeclarativeSource
+
+    manifest = yaml.safe_load(_YAML_FILE_PATH.read_text())
+    manifest["streams"] += [{"$ref": f"#/definitions/streams/{name}"} for name in UPSTREAM_STREAMS_LEFT_OUT]
+    catalog = catalog or CatalogBuilder().build()
+    state = state if state is not None else StateBuilder().build()
+    return ConcurrentDeclarativeSource(source_config=manifest, catalog=catalog, config=config, state=state)
+
+
 def find_stream(stream_name, config):
     streams = get_source(config).streams(config=config)
 
