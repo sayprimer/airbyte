@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Airbyte, Inc., all rights reserved.
+
 #
 # Primer additions to source-linkedin-ads: tracking_parameters, ad_campaign_group_analytics and the
 # analytics_pivot_start_date config key. See PRIMER.md.
@@ -55,11 +57,7 @@ def _read_all(stream):
 
 
 def _campaign_searches(requests_mock):
-    return [
-        unquote(parse_qs(urlparse(r.url).query)["search"][0])
-        for r in requests_mock.request_history
-        if "adCampaigns" in r.url
-    ]
+    return [unquote(parse_qs(urlparse(r.url).query)["search"][0]) for r in requests_mock.request_history if "adCampaigns" in r.url]
 
 
 def test_tracking_parameters_reads_one_record_per_campaign(requests_mock):

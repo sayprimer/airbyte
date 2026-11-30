@@ -352,8 +352,7 @@ class TestAllStreams:
         assert all(
             # Primer streams that $ref another stream's retriever (active_campaigns, ad_campaign_group_analytics) carry no
             # record_selector of their own; they inherit one that does not set the flag.
-            "transform_campaign_statistics_pivots"
-            not in streams[stream_name]["retriever"].get("record_selector", {}).get("extractor", {})
+            "transform_campaign_statistics_pivots" not in streams[stream_name]["retriever"].get("record_selector", {}).get("extractor", {})
             for stream_name in streams
             if stream_name != "ad_impression_device_analytics"
         )
