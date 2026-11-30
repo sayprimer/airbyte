@@ -3,7 +3,7 @@
 import json
 import logging
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import pytest
 import requests
@@ -76,7 +76,10 @@ TEST_CONFIG_DUPLICATE_CUSTOM_AD_ANALYTICS_REPORTS: dict = {
 
 class TestAllStreams:
     @staticmethod
-    def _mock_initialize_cache_for_parent_streams(stream_configs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    def _mock_initialize_cache_for_parent_streams(
+        stream_configs: List[Dict[str, Any]], all_stream_configs: Optional[List[Dict[str, Any]]] = None
+    ) -> List[Dict[str, Any]]:
+        # all_stream_configs: passed by CDK 7.49 (the image's baseImage), absent in the test-locked 7.4.1.
         parent_streams = set()
 
         def update_with_cache_parent_configs(parent_configs: list[dict[str, Any]]) -> None:
