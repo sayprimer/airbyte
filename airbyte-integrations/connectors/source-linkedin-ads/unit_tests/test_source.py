@@ -282,7 +282,8 @@ class TestAllStreams:
             assert "pivots" not in request_parameters
             assert request_parameters["campaigns"] == ("List(urn%3Ali%3AsponsoredCampaign%3A{{ stream_partition.get('campaign_id') }})")
             assert partition_router["type"] == "SubstreamPartitionRouter"
-            assert partition_router["parent_stream_configs"][0]["stream"] == {"$ref": "#/definitions/streams/campaigns"}
+            # Primer: the member pivots partition over active_campaigns (a status-filtered campaigns), not campaigns.
+            assert partition_router["parent_stream_configs"][0]["stream"] == {"$ref": "#/definitions/streams/active_campaigns"}
             assert sponsored_campaign["value"] == "{{ stream_partition.get('campaign_id') }}"
 
     def test_batched_analytics_response_limit_configuration(self):
@@ -313,7 +314,10 @@ class TestAllStreams:
             "transform_campaign_statistics_pivots"
         ]
         assert all(
-            "transform_campaign_statistics_pivots" not in streams[stream_name]["retriever"]["record_selector"].get("extractor", {})
+            # Primer streams that $ref another stream's retriever (active_campaigns, ad_campaign_group_analytics) carry no
+            # record_selector of their own; they inherit one that does not set the flag.
+            "transform_campaign_statistics_pivots"
+            not in streams[stream_name]["retriever"].get("record_selector", {}).get("extractor", {})
             for stream_name in streams
             if stream_name != "ad_impression_device_analytics"
         )

@@ -1,12 +1,16 @@
 #
 # Primer additions to source-linkedin-ads: tracking_parameters, ad_campaign_group_analytics and the
-# analytics_pivot_start_date config key. See README.md ("Primer additions").
+# analytics_pivot_start_date config key. See PRIMER.md.
 #
 
 import re
+from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
+import yaml
 from freezegun import freeze_time
+
+from airbyte_cdk.sources.declarative.parsers.manifest_reference_resolver import ManifestReferenceResolver
 
 from .conftest import find_stream, load_json_file
 
@@ -148,3 +152,37 @@ def test_stock_streams_keep_reading_every_campaign_status(requests_mock):
     list(find_stream("ad_campaign_analytics", CONFIG).generate_partitions())
     list(find_stream("tracking_parameters", CONFIG).generate_partitions())
     assert _campaign_searches(requests_mock) == [f"(status:(values:List({ALL_STATUSES})))"] * 2
+
+
+@freeze_time("2021-03-01")
+def test_impression_device_analytics_batches_only_active_campaigns(requests_mock):
+    # Upstream 6.0.0 groups up to 50 campaigns per /adAnalytics call for this stream; Primer's status filter still
+    # decides which campaigns go into the groups.
+    requests_mock.get("https://api.linkedin.com/rest/adAccounts", json={"elements": [{"id": 1}]})
+    requests_mock.get(
+        CAMPAIGNS_URL,
+        json={"elements": [{"id": 1111, "lastModified": "2021-01-15"}, {"id": 2222, "lastModified": "2021-01-15"}]},
+    )
+    requests_mock.get("https://api.linkedin.com/rest/adAnalytics", json={"elements": []})
+
+    stream = find_stream("ad_impression_device_analytics", CONFIG)
+    partitions = list(stream.generate_partitions())
+    assert [p.to_slice()["campaign_id"] for p in partitions] == [[1111, 2222]]
+    assert _campaign_searches(requests_mock) == ["(status:(values:List(ACTIVE)))"]
+
+    list(partitions[0].read())
+    analytics_request = unquote(next(r.url for r in requests_mock.request_history if "adAnalytics" in r.url))
+    assert "campaigns=List(urn:li:sponsoredCampaign:1111,urn:li:sponsoredCampaign:2222)" in analytics_request
+
+
+def test_campaign_group_analytics_keeps_per_account_state():
+    # It inherits ad_campaign_analytics' cursor, which upstream switched to a global cursor for its grouped
+    # partitions. This stream is not grouped, so it keeps one cursor per account.
+    manifest = yaml.safe_load((Path(__file__).parent.parent / "manifest.yaml").read_text())
+    streams = {s["name"]: s for s in ManifestReferenceResolver().preprocess_manifest(manifest)["streams"]}
+
+    assert streams["ad_campaign_analytics"]["incremental_sync"]["global_substream_cursor"] is True
+    group = streams["ad_campaign_group_analytics"]
+    assert group["incremental_sync"]["global_substream_cursor"] is False
+    assert group["retriever"]["partition_router"]["type"] == "SubstreamPartitionRouter"
+    assert group["retriever"]["partition_router"]["parent_stream_configs"][0]["partition_field"] == "account_id"

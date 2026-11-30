@@ -230,7 +230,7 @@ definitions:
           request_headers:
             Linkedin-Version: "202601"
             X-Restli-Protocol-Version: 2.0.0
-          error_handlers:
+          error_handler:
             type: CustomErrorHandler
             class_name: source_declarative_manifest.components.LinkedInAdsErrorHandler
             backoff_strategies:
@@ -1760,11 +1760,15 @@ definitions:
           path: "adTrackingParameters/(adEntity:(sponsoredCampaign:urn%3Ali%3AsponsoredCampaign%3A{{ stream_partition.get('campaign_id') }}))"
           request_parameters: {}
           error_handler:
-            type: DefaultErrorHandler
+            type: CustomErrorHandler
+            class_name: source_declarative_manifest.components.LinkedInAdsErrorHandler
             response_filters:
               - type: HttpResponseFilter
                 http_codes: [404]
                 action: IGNORE
+            backoff_strategies:
+              - type: ExponentialBackoffStrategy
+                factor: 5
         record_selector:
           type: RecordSelector
           extractor:
@@ -1822,8 +1826,11 @@ definitions:
                 $ref: "#/definitions/streams/accounts"
       # Inherits step P30D. LinkedIn only returns approximateMemberReach when the requested dateRange is at most
       # 91 days (verified 2026-09-14: 91 days -> present, 92 -> key absent); a wider step silently nulls reach.
+      # Upstream 6.0.0 set global_substream_cursor on ad_campaign_analytics because it now groups 50 campaigns per
+      # partition. This stream is not grouped (one partition per account), so it keeps per-account state as before.
       incremental_sync:
         $ref: "#/definitions/streams/ad_campaign_analytics/incremental_sync"
+        global_substream_cursor: false
         start_datetime:
           type: MinMaxDatetime
           datetime: "{{ config.get('analytics_pivot_start_date') or config['start_date'] }}"
