@@ -12,7 +12,7 @@ from freezegun import freeze_time
 
 from airbyte_cdk.sources.declarative.parsers.manifest_reference_resolver import ManifestReferenceResolver
 
-from .conftest import find_stream, load_json_file
+from .conftest import UPSTREAM_STREAMS_LEFT_OUT, find_stream, get_source, load_json_file
 
 
 # Matched without a query string so the same mock serves the all-status and the ACTIVE-only campaign searches;
@@ -186,3 +186,12 @@ def test_campaign_group_analytics_keeps_per_account_state():
     assert group["incremental_sync"]["global_substream_cursor"] is False
     assert group["retriever"]["partition_router"]["type"] == "SubstreamPartitionRouter"
     assert group["retriever"]["partition_router"]["parent_stream_configs"][0]["partition_field"] == "account_id"
+
+
+def test_upstream_streams_left_out_of_the_build():
+    # Connections that auto-propagate schema changes would switch on every stream a connector upgrade adds, and
+    # organizations fails the sync with a 403 without r_organization_admin. Their definitions stay, so re-adding is one line.
+    names = {stream.name for stream in get_source(CONFIG).streams(config=CONFIG)}
+    assert names.isdisjoint(UPSTREAM_STREAMS_LEFT_OUT)
+    manifest = yaml.safe_load((Path(__file__).parent.parent / "manifest.yaml").read_text())
+    assert set(UPSTREAM_STREAMS_LEFT_OUT) <= set(manifest["definitions"]["streams"])

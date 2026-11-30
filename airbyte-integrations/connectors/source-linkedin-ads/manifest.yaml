@@ -2050,9 +2050,12 @@ definitions:
     property_selector:
       type: JsonSchemaPropertySelector
 
+# Primer: upstream's `organizations` (6.2.0) and `videos` (6.1.0) are defined above but left out of this list.
+# Connections that auto-propagate schema changes would switch on every stream a connector upgrade adds, and
+# `organizations` needs r_organization_admin: without it LinkedIn answers 403 and the
+# sync fails. To re-add them, see PRIMER.md ("Upstream streams left out").
 streams:
   - $ref: "#/definitions/streams/accounts"
-  - $ref: "#/definitions/streams/organizations"
   - $ref: "#/definitions/streams/account_users"
   - $ref: "#/definitions/streams/dmp_segments"
   - $ref: "#/definitions/streams/campaigns"
@@ -2061,7 +2064,6 @@ streams:
   - $ref: "#/definitions/streams/conversions"
   - $ref: "#/definitions/streams/lead_forms"
   - $ref: "#/definitions/streams/lead_form_responses"
-  - $ref: "#/definitions/streams/videos"
   - $ref: "#/definitions/streams/ad_member_seniority_analytics"
   - $ref: "#/definitions/streams/ad_campaign_analytics"
   - $ref: "#/definitions/streams/ad_creative_analytics"

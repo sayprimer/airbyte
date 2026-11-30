@@ -29,6 +29,23 @@ Fitted to upstream 6.x: `dmp_segments` and `tracking_parameters` use `LinkedInAd
 streams; `ad_impression_device_analytics` keeps upstream's 50-campaign batching over `active_campaigns`;
 `ad_campaign_group_analytics` sets `global_substream_cursor: false` so it keeps one cursor per account.
 
+## Upstream streams left out
+
+Upstream's `organizations` (6.2.0, `/organizationAcls`) and `videos` (6.1.0) stay defined in `manifest.yaml` but are
+left out of its top-level `streams:` list. Connections that auto-propagate schema changes would switch on every
+stream a connector upgrade adds. `organizations` needs the `r_organization_admin` scope, and without it
+LinkedIn answers 403 and the whole sync fails. `videos` needs `r_organization_social` and adds a posts call and a
+videos call per creative.
+
+To re-add one later:
+1. Confirm the LinkedIn app has the scope, or stop auto-propagating new streams so they stay off until selected.
+2. Add `- $ref: "#/definitions/streams/<name>"` back to `streams:` in `manifest.yaml`, and its entry back to
+   `integration_tests/configured_catalog.json` (`videos` also goes back into `empty_streams` in
+   `acceptance-test-config.yml`).
+3. Remove the name from `UPSTREAM_STREAMS_LEFT_OUT` in `unit_tests/conftest.py`, and point that stream's mock-server
+   test back at `get_source`. Until then, those tests run against the manifest with the streams put back
+   (`get_source_with_upstream_streams`).
+
 Stream and field selection for Primer's connections lives in the platform repo
 (`services/ad-adapter/ad-campaigns-stats/airbyteHelpers.ts`); a stream defined here but not selected there is
 never synced. Tests: `unit_tests/test_primer_streams.py` (run with the rest of `unit_tests/`). After changing a

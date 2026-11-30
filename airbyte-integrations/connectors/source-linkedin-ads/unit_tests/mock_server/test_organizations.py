@@ -10,7 +10,8 @@ from airbyte_cdk.models import SyncMode
 from airbyte_cdk.test.catalog_builder import CatalogBuilder
 from airbyte_cdk.test.entrypoint_wrapper import read
 from airbyte_cdk.test.mock_http import HttpMocker, HttpResponse
-from unit_tests.conftest import get_source
+# Primer: these streams are left out of the build's stream list; test them with it put back.
+from unit_tests.conftest import get_source_with_upstream_streams as get_source
 
 from .config import ConfigBuilder
 from .request_builder import LinkedInAdsRequestBuilder
