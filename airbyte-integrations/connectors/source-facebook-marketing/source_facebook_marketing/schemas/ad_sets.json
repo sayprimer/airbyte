@@ -187,6 +187,52 @@
           }
         }
       }
+    },
+    "daily_min_spend_target": {
+      "description": "Daily minimum spend target of the ad set, in the account currency's smallest unit.",
+      "type": ["null", "number"]
+    },
+    "lifetime_min_spend_target": {
+      "description": "Lifetime minimum spend target of the ad set, in the account currency's smallest unit.",
+      "type": ["null", "number"]
+    },
+    "daily_spend_cap": {
+      "description": "Daily spend cap of the ad set, in the account currency's smallest unit.",
+      "type": ["null", "number"]
+    },
+    "lifetime_spend_cap": {
+      "description": "Lifetime spend cap of the ad set, in the account currency's smallest unit.",
+      "type": ["null", "number"]
+    },
+    "attribution_spec": {
+      "description": "The attribution windows (event type and window days) configured for the ad set.",
+      "type": ["null", "array"],
+      "items": {
+        "type": ["null", "object"]
+      }
+    },
+    "destination_type": {
+      "description": "The configured destination type of the ad set (e.g. WEBSITE, APP, MESSENGER).",
+      "type": ["null", "string"]
+    },
+    "is_dynamic_creative": {
+      "description": "Whether the ad set uses dynamic creative.",
+      "type": ["null", "boolean"]
+    },
+    "optimization_goal": {
+      "description": "The configured optimization goal of the ad set (distinct from the insights-reported optimization_goal).",
+      "type": ["null", "string"]
+    },
+    "pacing_type": {
+      "description": "The pacing type of the ad set (e.g. standard, no_pacing).",
+      "type": ["null", "array"],
+      "items": {
+        "type": ["null", "string"]
+      }
+    },
+    "billing_event": {
+      "description": "The billing event that determines when the advertiser is charged (e.g. IMPRESSIONS, LINK_CLICKS).",
+      "type": ["null", "string"]
     }
   }
 }

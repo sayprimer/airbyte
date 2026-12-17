@@ -154,6 +154,10 @@
       "description": "The date and time when the campaign was last updated.",
       "type": "string",
       "format": "date-time"
+    },
+    "url_tags": {
+      "description": "Campaign-level URL query parameters appended to ad destination URLs (cascades to ads).",
+      "type": ["null", "string"]
     }
   },
   "type": ["null", "object"]
