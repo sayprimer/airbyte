@@ -46,6 +46,7 @@ _FIELDS = [
     "status",
     "stop_time",
     "updated_time",
+    "url_tags",
 ]
 
 

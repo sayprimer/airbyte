@@ -84,6 +84,9 @@ class TestIncludeDeleted(TestCase):
             "source_ad_id",
             "tracking_specs",
             "conversion_specs",
+            "destination_type",
+            "url_tags",
+            "tracking_url_template",
         ]
 
         http_mocker.get(
@@ -134,6 +137,7 @@ class TestIncludeDeleted(TestCase):
             "status",
             "stop_time",
             "updated_time",
+            "url_tags",
         ]
 
         http_mocker.get(
@@ -179,6 +183,16 @@ class TestIncludeDeleted(TestCase):
             "bid_constraints",
             "adlabels",
             "learning_stage_info",
+            "daily_min_spend_target",
+            "lifetime_min_spend_target",
+            "daily_spend_cap",
+            "lifetime_spend_cap",
+            "attribution_spec",
+            "destination_type",
+            "is_dynamic_creative",
+            "optimization_goal",
+            "pacing_type",
+            "billing_event",
         ]
 
         http_mocker.get(
